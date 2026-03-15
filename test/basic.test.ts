@@ -2146,6 +2146,34 @@ test('handles undefined global fetch', async () => {
   }
 })
 
+test('node-fetch is not eagerly required when native fetch is available', () => {
+  // Regression test for https://github.com/supabase/supabase/issues/30407.
+  // Before the fix, @supabase/node-fetch was imported at module level via a
+  // top-level `import`, which compiled to a top-level `require()` in the CJS
+  // bundle. Vitest (and other ESM-based tools) statically resolve top-level
+  // CJS requires and would throw "No such module" for @supabase/node-fetch
+  // because it lacked proper ESM exports, even in environments with native fetch.
+  //
+  // After the fix the require() is inside `if (typeof fetch === 'undefined')`,
+  // so it is never invoked in modern runtimes that have globalThis.fetch.
+  const Module = require('module') as { _load: (request: string, ...args: unknown[]) => unknown }
+  const originalLoad = Module._load
+  let nodeFetchWasRequired = false
+  Module._load = function (request: string, ...args: unknown[]) {
+    if (request === '@supabase/node-fetch') {
+      nodeFetchWasRequired = true
+    }
+    return originalLoad.call(this, request, ...args)
+  }
+  try {
+    expect(typeof globalThis.fetch).toBe('function') // precondition: native fetch is present
+    new PostgrestClient(REST_URL)
+    expect(nodeFetchWasRequired).toBe(false)
+  } finally {
+    Module._load = originalLoad
+  }
+})
+
 test('handles array error with 404 status', async () => {
   // Mock the fetch response to return an array error with 404
   const customFetch = jest.fn().mockImplementation(() =>

@@ -1,6 +1,3 @@
-// @ts-ignore
-import nodeFetch from '@supabase/node-fetch'
-
 import type {
   Fetch,
   PostgrestSingleResponse,
@@ -55,7 +52,15 @@ export default abstract class PostgrestBuilder<
     if (builder.fetch) {
       this.fetch = builder.fetch
     } else if (typeof fetch === 'undefined') {
-      this.fetch = nodeFetch
+      // Only require node-fetch in environments that lack a native fetch
+      // (e.g. Node.js < 18). Keeping this require() inside the branch
+      // prevents vitest and other ESM-based tools from trying to statically
+      // resolve @supabase/node-fetch as an ES module at startup, which would
+      // otherwise cause "No such module" errors in modern environments where
+      // native fetch is already available and node-fetch is never used.
+      // See: https://github.com/supabase/supabase/issues/30407
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      this.fetch = require('@supabase/node-fetch').default as Fetch
     } else {
       this.fetch = fetch
     }
